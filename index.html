@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Road to 10K">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<title>Road to 10K</title>
+<style>
+:root{
+  --bg:#f2f2f7; --card:#fff; --text:#111; --muted:#6e6e73; --line:#e5e5ea;
+  --accent:#ff6a1f; --accent-soft:#ffe9dd; --good:#1f9d55; --good-soft:#dcf5e6;
+  --field:#f2f2f7;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#000; --card:#1c1c1e; --text:#f5f5f7; --muted:#98989f; --line:#2c2c2e;
+    --accent:#ff7a33; --accent-soft:#3a2216; --good:#34c759; --good-soft:#173322; --field:#2c2c2e; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;font-size:18px;line-height:1.35}
+main{padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 96px);max-width:560px;margin:0 auto}
+h1{font-size:34px;margin:4px 4px 2px;letter-spacing:-.5px}
+.sub{color:var(--muted);margin:0 4px 16px;font-size:16px}
+h2{font-size:20px;margin:0 0 12px}
+.card{background:var(--card);border-radius:20px;padding:18px;margin-bottom:14px}
+.label{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;margin-bottom:6px}
+.big{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+.muted{color:var(--muted)}
+.small{font-size:15px}
+.task{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-top:1px solid var(--line)}
+.task:first-of-type{border-top:none;padding-top:4px}
+.tick{flex:0 0 34px;height:34px;border-radius:50%;border:2.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:700}
+.tick.on{background:var(--good);border-color:var(--good)}
+.task b{font-size:20px}
+.pill{display:inline-block;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:600}
+.pill.good{background:var(--good-soft);color:var(--good)}
+label.f{display:block;font-size:15px;color:var(--muted);margin:12px 0 6px;font-weight:600}
+input,textarea{width:100%;font:inherit;font-size:20px;padding:14px;border-radius:14px;border:none;background:var(--field);color:var(--text);-webkit-appearance:none;appearance:none}
+textarea{font-size:17px;min-height:70px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--accent)}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.unit{position:relative}
+.unit span{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:16px;pointer-events:none}
+button{font:inherit;border:none;cursor:pointer}
+.btn{width:100%;padding:17px;border-radius:16px;background:var(--accent);color:#fff;font-size:19px;font-weight:700;margin-top:16px}
+.btn.ghost{background:var(--field);color:var(--text);font-weight:600}
+.btn:active{opacity:.8}
+.feel{display:flex;gap:10px;margin-top:10px}
+.feel button{flex:1;padding:14px 4px;border-radius:16px;background:var(--field);color:var(--text);font-size:16px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px}
+.feel button .e{font-size:30px}
+.feel button.sel{background:var(--accent);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.stat{background:var(--card);border-radius:18px;padding:14px}
+.stat .v{font-size:28px;font-weight:700;letter-spacing:-.5px}
+.stat .k{font-size:14px;color:var(--muted);font-weight:600}
+.bar{height:14px;background:var(--field);border-radius:999px;overflow:hidden;margin:10px 0 6px}
+.bar>div{height:100%;background:var(--accent);border-radius:999px}
+.ladder{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.run{padding:12px 0;border-top:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.run:first-child{border-top:none}
+.run .main{flex:1}
+.run .x{background:none;color:var(--muted);font-size:15px;padding:4px 6px}
+.hist{padding:10px 0;border-top:1px solid var(--line);font-size:16px}
+.hist:first-child{border-top:none}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:color-mix(in srgb,var(--card) 88%,transparent);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;padding:10px 0 8px;color:var(--muted);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button .i{font-size:24px}
+nav button.on{color:var(--accent)}
+.hidden{display:none!important}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:10}
+.sheet{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 22px)}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:16px;z-index:20}
+svg text{fill:var(--muted);font-size:11px}
+.choice{display:block;width:100%;text-align:left;background:var(--field);color:var(--text);padding:18px;border-radius:18px;margin-top:12px}
+.choice b{font-size:20px;display:block}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" class="hidden">
+  <button data-tab="week" class="on"><span class="i">🏃</span>This week</button>
+  <button data-tab="progress"><span class="i">📈</span>Progress</button>
+</nav>
+<div id="sheet"></div>
+
+<script>
+/* ---------- Plan settings ---------- */
+const LEVELS = []; for (let d = 2; d <= 10.001; d += 0.5) LEVELS.push(Math.round(d*10)/10);
+const MAX = LEVELS.length - 1;          // 10 km
+const KEY = 'roadTo10k.v1';
+const SUB60_PACE = 360;                 // 6:00 per km
+
+/* ---------- Dates ---------- */
+const pad = n => String(n).padStart(2,'0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+const today = () => iso(new Date());
+function monday(s){ const d = parse(s); d.setDate(d.getDate() - (d.getDay()+6)%7); return iso(d); }
+function addDays(s,n){ const d = parse(s); d.setDate(d.getDate()+n); return iso(d); }
+const fmtDay = s => parse(s).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const fmtShort = s => parse(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+
+/* ---------- Formatting ---------- */
+const km = n => (Math.round(n*100)/100).toString().replace(/\.0+$/,'') ;
+function fmtTime(sec){ sec=Math.round(sec); const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=sec%60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`; }
+const fmtPace = spk => `${Math.floor(spk/60)}:${pad(Math.round(spk%60)%60)}/km`;
+
+/* ---------- Storage ---------- */
+let S = load();
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)); } catch(e){ return null; } }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+
+/* ---------- Plan engine ----------
+   Replays every week from the start, so back-dated or deleted runs always give the right plan. */
+function nextStep(w, prevFeel, missedBefore){
+  const lvl = w.level;
+  if (w.done){
+    const feel = w.feel || 'ok';
+    let next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prevFeel === 'easy' ? 2 : 1) : 1);
+    // Ran further than asked? Build from what he actually did (capped so he can't jump too far)
+    const achieved = Math.min(MAX, Math.floor((w.best - 2 + 0.001)/0.5));
+    if (achieved > lvl) next = Math.max(next, feel === 'hard' ? achieved : achieved + 1);
+    next = Math.min(next, lvl + 3, MAX);
+    let note = lvl === MAX ? '10 km done 🎉 — keep it ticking over'
+      : next > lvl ? `Stepped up to ${km(LEVELS[next])} km`
+      : 'Felt hard — same distance again';
+    return { level: next, note, missed: 0, feel };
+  }
+  if (w.runs.length){
+    return { level: lvl, note: 'Ran, but short of the target — same again', missed: 0, feel: null };
+  }
+  const missed = missedBefore + 1;
+  if (missed >= 2 && lvl > 0) return { level: lvl - 1, note: `Missed again — eased back to ${km(LEVELS[lvl-1])} km`, missed, feel: null };
+  return { level: lvl, note: 'Missed — same distance again', missed, feel: null };
+}
+
+function compute(){
+  const cur = monday(today());
+  const weeks = [];
+  let level = S.startLevel, missed = 0, prevFeel = null;
+  for (let wk = S.startWeek; wk <= cur; wk = addDays(wk,7)){
+    level = Math.max(0, Math.min(MAX, level + (S.adjust[wk] || 0)));
+    const end = addDays(wk,7);
+    const runs = S.runs.filter(r => r.date >= wk && r.date < end);
+    const best = runs.reduce((m,r) => Math.max(m, r.km), 0);
+    const target = LEVELS[level];
+    const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null };
+    const step = nextStep(w, prevFeel, missed);
+    w.next = step.level; w.note = step.note;
+    weeks.push(w);
+    if (wk === cur) break;
+    level = step.level; missed = step.missed; prevFeel = step.feel;
+  }
+  return weeks;
+}
+
+/* ---------- Bonus run & walk-break helpers ---------- */
+const bonusKm = t => Math.max(2, Math.min(5, Math.round(t*0.5*2)/2));
+const walkNote = (lvl, t) => (S.walkStart && t <= 3) || t <= 2.5
+  ? 'Walk break in the middle is fine' : t >= 6 ? 'Slow and steady — slower than you think' : 'Any pace — it\'s about the distance';
+
+/* ---------- Stats ---------- */
+function estimate10k(){
+  const since = addDays(today(), -60);
+  let best = null;
+  for (const r of S.runs){
+    if (r.km < 2 || !r.secs || r.date < since) continue;
+    const t = r.secs * Math.pow(10 / r.km, 1.06);
+    if (!best || t < best.t) best = { t, run: r };
+  }
+  return best;
+}
+function weekStreak(weeks){
+  let n = 0;
+  for (let i = weeks.length - 1; i >= 0; i--){
+    if (weeks[i].runs.length) n++;
+    else if (i === weeks.length - 1) continue; // this week not run yet — doesn't break the streak
+    else break;
+  }
+  return n;
+}
+
+/* ---------- UI ---------- */
+let tab = 'week';
+const app = document.getElementById('app');
+const nav = document.getElementById('nav');
+const sheet = document.getElementById('sheet');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+nav.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.tab; render(); window.scrollTo(0,0);
+});
+
+function toast(msg){
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+
+function render(){
+  if (!S){ nav.classList.add('hidden'); return renderSetup(); }
+  nav.classList.remove('hidden');
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  tab === 'week' ? renderWeek() : renderProgress();
+}
+
+function renderSetup(){
+  app.innerHTML = `
+    <h1>Road to 10K</h1>
+    <p class="sub">One run a week, a little further each time.</p>
+    <div class="card">
+      <h2>Where are we starting?</h2>
+      <p class="muted small">Pick what you can do today. The plan adjusts every week based on how it goes.</p>
+      <button class="choice" data-start="0"><b>2 km</b><span class="muted small">Jog 2 km, as slow as you like</span></button>
+      <button class="choice" data-start="2"><b>3 km with a walk</b><span class="muted small">3 km with a walk break in the middle</span></button>
+    </div>`;
+  app.querySelectorAll('[data-start]').forEach(b => b.onclick = () => {
+    const lvl = Number(b.dataset.start);
+    S = { startLevel: lvl, walkStart: lvl === 2, startWeek: monday(today()), runs: [], feels: {}, adjust: {} };
+    save(); render();
+  });
+}
+
+function renderWeek(){
+  const weeks = compute();
+  const w = weeks[weeks.length - 1];
+  const bonusDone = w.runs.length >= 2;
+  const finished = w.level === MAX && w.done;
+  const weekEnd = addDays(w.wk, 6);
+
+  app.innerHTML = `
+    <h1>This week</h1>
+    <p class="sub">${fmtShort(w.wk)} – ${fmtShort(weekEnd)} · no set days</p>
+
+    <div class="card">
+      <div class="task">
+        <div class="tick ${w.done ? 'on' : ''}">${w.done ? '✓' : ''}</div>
+        <div>
+          <div class="label">Main run</div>
+          <b>${km(w.target)} km</b>
+          <div class="muted small">${walkNote(w.level, w.target)}</div>
+        </div>
+      </div>
+      <div class="task">
+        <div class="tick ${bonusDone ? 'on' : ''}">${bonusDone ? '✓' : ''}</div>
+        <div>
+          <div class="label">Bonus run · optional</div>
+          <b>${km(bonusKm(w.target))} km easy</b>
+          <div class="muted small">Nice to have — the plan doesn't need it</div>
+        </div>
+      </div>
+      ${w.done ? `
+        <div class="task" style="display:block">
+          <div class="label">How did the main run feel?</div>
+          ${feelButtons(w.feel)}
+          <p class="small" style="margin:14px 0 0">${finished
+            ? '<span class="pill good">🎉 You\'ve done 10 km!</span>'
+            : `Next week: <span class="pill">${km(LEVELS[w.next])} km</span>`}</p>
+        </div>` : ''}
+    </div>
+
+    <div class="card">
+      <h2>Log a run</h2>
+      <label class="f">Distance</label>
+      <div class="unit"><input id="dist" type="number" inputmode="decimal" step="0.01" placeholder="e.g. 3"><span>km</span></div>
+      <label class="f">Time</label>
+      <div class="row">
+        <div class="unit"><input id="min" type="number" inputmode="numeric" placeholder="0"><span>min</span></div>
+        <div class="unit"><input id="sec" type="number" inputmode="numeric" placeholder="0"><span>sec</span></div>
+      </div>
+      <label class="f">Date</label>
+      <input id="date" type="date" value="${today()}" max="${today()}">
+      <label class="f">Notes</label>
+      <textarea id="notes" placeholder="How was it? Knees, weather, walk breaks…"></textarea>
+      <button class="btn" id="saveRun">Save run</button>
+    </div>
+
+    ${w.runs.length ? `<div class="card"><h2>This week's runs</h2>${w.runs.map(runRow).join('')}</div>` : ''}
+  `;
+  bindFeel(w.wk);
+  bindDeletes();
+  document.getElementById('saveRun').onclick = saveRun;
+}
+
+function feelButtons(sel){
+  const opts = [['easy','😀','Easy'],['ok','🙂','OK'],['hard','😮‍💨','Hard']];
+  return `<div class="feel">${opts.map(([k,e,t]) =>
+    `<button data-feel="${k}" class="${sel===k?'sel':''}"><span class="e">${e}</span>${t}</button>`).join('')}</div>`;
+}
+function bindFeel(wk, after, root = app){
+  root.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => {
+    S.feels[wk] = b.dataset.feel; save();
+    if (after) after(); else render();
+  });
+}
+
+function runRow(r){
+  const pace = r.secs ? fmtPace(r.secs / r.km) : '';
+  return `<div class="run"><div class="main">
+      <b>${km(r.km)} km</b>${r.secs ? ` · ${fmtTime(r.secs)} · <span class="muted">${pace}</span>` : ''}
+      <div class="muted small">${fmtDay(r.date)}${r.notes ? ' — ' + esc(r.notes) : ''}</div>
+    </div><button class="x" data-del="${r.id}">Delete</button></div>`;
+}
+function bindDeletes(){
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (!confirm('Delete this run?')) return;
+    S.runs = S.runs.filter(r => r.id !== b.dataset.del); save(); render();
+  });
+}
+
+function saveRun(){
+  const d = parseFloat(document.getElementById('dist').value);
+  const m = parseInt(document.getElementById('min').value || '0', 10);
+  const s = parseInt(document.getElementById('sec').value || '0', 10);
+  const date = document.getElementById('date').value || today();
+  const notes = document.getElementById('notes').value.trim();
+  if (!d || d <= 0 || d > 50){ toast('Add the distance first'); return; }
+  const secs = m*60 + s;
+  if (date < S.startWeek) S.startWeek = monday(date);
+  S.runs.push({ id: Date.now().toString(36), date, km: d, secs: secs || null, notes });
+  S.runs.sort((a,b) => a.date.localeCompare(b.date));
+  save();
+
+  // Was this the main run for its week? Ask how it felt.
+  const wk = monday(date);
+  const w = compute().find(x => x.wk === wk);
+  if (w && w.done && d >= w.target - 0.05){
+    showFeelSheet(w);
+  } else {
+    toast('Run saved 👍');
+  }
+  render();
+}
+
+function showFeelSheet(w){
+  sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">
+      <div class="label">Main run done ✓</div>
+      <h2 style="font-size:24px">Nice one! How did ${km(w.target)} km feel?</h2>
+      <p class="muted small">This sets next week's distance.</p>
+      ${feelButtons(S.feels[w.wk])}
+    </div></div>`;
+  bindFeel(w.wk, () => {
+    sheet.innerHTML = '';
+    const nw = compute().find(x => x.wk === w.wk);
+    toast(nw.level === MAX ? '10 km! Brilliant 🎉' : `Next week: ${km(LEVELS[nw.next])} km`);
+    render();
+  }, sheet);
+  sheet.querySelector('.sheet-bg').onclick = e => { if (e.target.classList.contains('sheet-bg')){ sheet.innerHTML=''; render(); } };
+}
+
+function renderProgress(){
+  const weeks = compute();
+  const w = weeks[weeks.length - 1];
+  const t = today(), monthStart = t.slice(0,8) + '01';
+  const weekKm = w.runs.reduce((a,r) => a + r.km, 0);
+  const monthKm = S.runs.filter(r => r.date >= monthStart).reduce((a,r) => a + r.km, 0);
+  const totalKm = S.runs.reduce((a,r) => a + r.km, 0);
+  const longest = S.runs.reduce((m,r) => Math.max(m, r.km), 0);
+  const est = estimate10k();
+  const streak = weekStreak(weeks);
+
+  // Weeks to 10 km if every week goes OK from here
+  const doneLevel = w.done ? w.next : w.level;
+  const finished = w.level === MAX && w.done;
+  const weeksLeft = finished ? 0 : (MAX - doneLevel) + 1;
+  const targetDate = addDays(w.wk, 7 * (w.done ? weeksLeft : weeksLeft - 1) + 6);
+  const pct = Math.round((Math.max(longest, LEVELS[w.level]) - 2) / 8 * 100);
+
+  let estHtml = `<div class="muted">Log a timed run of 2 km+ to see this</div>`;
+  if (est){
+    const pace = est.t / 10;
+    const gap = Math.round(pace - SUB60_PACE);
+    estHtml = `
+      <div class="big">${fmtTime(est.t)}</div>
+      <div class="muted small">${est.run.km < 5 ? 'Rough guess — gets more accurate once you\'re running 5 km+' : 'Based on your best recent run'}</div>
+      <div style="margin-top:14px" class="small">
+        ${est.t < 3600
+          ? '<span class="pill good">On track for sub-1 hour 🎉</span>'
+          : `Sub-1 hour needs <b>6:00/km</b>. You're at <b>${fmtPace(pace)}</b> — <span class="pill">${gap}s per km to find</span>`}
+      </div>`;
+  }
+
+  app.innerHTML = `
+    <h1>Progress</h1>
+    <p class="sub">Since ${fmtShort(S.startWeek)}</p>
+
+    <div class="card">
+      <div class="label">Road to 10 km</div>
+      <div class="big">${finished ? 'Done! 🎉' : `${weeksLeft} week${weeksLeft===1?'':'s'}`}</div>
+      <div class="muted small">${finished ? 'You\'ve run 10 km' : `to 10 km if each week goes OK · around ${fmtShort(targetDate)}`}</div>
+      <div class="bar"><div style="width:${Math.min(100,Math.max(3,pct))}%"></div></div>
+      <div class="ladder"><span>2 km</span><span>This week: ${km(w.target)} km</span><span>10 km</span></div>
+    </div>
+
+    <div class="grid" style="margin-bottom:14px">
+      <div class="stat"><div class="v">${km(weekKm)} km</div><div class="k">This week</div></div>
+      <div class="stat"><div class="v">${km(monthKm)} km</div><div class="k">This month</div></div>
+      <div class="stat"><div class="v">${km(longest)} km</div><div class="k">Longest run</div></div>
+      <div class="stat"><div class="v">${streak} wk${streak===1?'':'s'}</div><div class="k">Weeks in a row</div></div>
+      <div class="stat"><div class="v">${S.runs.length}</div><div class="k">Total runs</div></div>
+      <div class="stat"><div class="v">${km(Math.round(totalKm*10)/10)} km</div><div class="k">Total distance</div></div>
+    </div>
+
+    <div class="card">
+      <div class="label">Estimated 10 km time</div>
+      ${estHtml}
+    </div>
+
+    <div class="card">
+      <div class="label">Weekly distance</div>
+      ${weeklyChart(weeks)}
+    </div>
+
+    <div class="card">
+      <h2>Week by week</h2>
+      ${weeks.slice().reverse().map((x,i) => `<div class="hist">
+        <b>${fmtShort(x.wk)}</b> · target ${km(x.target)} km
+        ${x.done ? '<span class="pill good">✓</span>' : ''}
+        <div class="muted small">${i === 0 ? (x.done ? 'Main run done' : 'In progress') : x.note}
+          ${x.runs.length ? ` · ${x.runs.length} run${x.runs.length>1?'s':''}, ${km(x.runs.reduce((a,r)=>a+r.km,0))} km` : ''}</div>
+      </div>`).join('')}
+    </div>
+
+    <div class="card">
+      <h2>All runs</h2>
+      ${S.runs.length ? S.runs.slice().reverse().map(runRow).join('') : '<div class="muted">No runs yet</div>'}
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="muted small">Change this week's target if the plan feels wrong.</div>
+      <div class="row">
+        <button class="btn ghost" id="down">− 0.5 km</button>
+        <button class="btn ghost" id="up">+ 0.5 km</button>
+      </div>
+      <button class="btn ghost" id="backup">Copy backup</button>
+      <button class="btn ghost" id="restore">Restore from backup</button>
+      <button class="btn ghost" id="reset" style="color:#e0352b">Start again</button>
+    </div>
+  `;
+  bindDeletes();
+  const nudge = d => {
+    if ((d < 0 && w.level === 0) || (d > 0 && w.level === MAX)) return;
+    S.adjust[w.wk] = (S.adjust[w.wk] || 0) + d; save(); render();
+    toast(`This week: ${km(LEVELS[w.level + d])} km`);
+  };
+  document.getElementById('down').onclick = () => nudge(-1);
+  document.getElementById('up').onclick = () => nudge(1);
+  document.getElementById('backup').onclick = async () => {
+    const txt = JSON.stringify(S);
+    try { await navigator.clipboard.writeText(txt); toast('Backup copied — paste it into Notes'); }
+    catch(e){ prompt('Copy this backup:', txt); }
+  };
+  document.getElementById('restore').onclick = () => {
+    const txt = prompt('Paste the backup here:'); if (!txt) return;
+    try { const d = JSON.parse(txt); if (!d.runs || !d.startWeek) throw 0;
+      d.feels = d.feels || {}; d.adjust = d.adjust || {}; S = d; save(); render(); toast('Restored');
+    } catch(e){ toast('That backup didn\'t work'); }
+  };
+  document.getElementById('reset').onclick = () => {
+    if (!confirm('Delete everything and start again?')) return;
+    localStorage.removeItem(KEY); S = null; tab = 'week'; render();
+  };
+}
+
+function weeklyChart(weeks){
+  const last = weeks.slice(-8);
+  const W = 320, H = 140, pb = 20, pt = 16;
+  const max = Math.max(4, ...last.map(x => Math.max(x.target, x.runs.reduce((a,r)=>a+r.km,0))));
+  const bw = W / last.length;
+  const y = v => H - pb - (v / max) * (H - pb - pt);
+  let out = '';
+  last.forEach((x,i) => {
+    const tot = x.runs.reduce((a,r)=>a+r.km,0);
+    const cx = i*bw + bw*0.2, w = bw*0.6;
+    out += `<rect x="${cx}" y="${y(tot)}" width="${w}" height="${Math.max(0, H-pb-y(tot))}" rx="5" fill="var(--accent)"/>`;
+    out += `<line x1="${cx-3}" x2="${cx+w+3}" y1="${y(x.target)}" y2="${y(x.target)}" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 3"/>`;
+    if (tot) out += `<text x="${cx+w/2}" y="${y(tot)-4}" text-anchor="middle">${km(Math.round(tot*10)/10)}</text>`;
+    out += `<text x="${cx+w/2}" y="${H-5}" text-anchor="middle">${fmtShort(x.wk).split(' ')[0]}/${parse(x.wk).getMonth()+1}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Kilometres per week">${out}</svg>
+    <div class="muted small">Bars = km run · dashed line = main run target</div>`;
+}
+
+render();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
