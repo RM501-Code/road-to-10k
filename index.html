@@ -76,6 +76,13 @@ nav button{flex:1;background:none;padding:10px 0 8px;color:var(--muted);font-siz
 nav button .i{font-size:24px}
 nav button.on{color:var(--accent)}
 .hidden{display:none!important}
+.switch{position:relative;width:52px;height:32px;flex:0 0 52px;border-radius:999px;background:var(--line);transition:background .2s}
+.switch::after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.switch.on{background:var(--good)}
+.switch.on::after{transform:translateX(20px)}
+.hol{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:20px;padding:14px 18px;margin-bottom:14px;width:100%;text-align:left;color:var(--text)}
+.hol .t{flex:1}
+.banner{background:var(--good-soft);color:var(--text);border-radius:14px;padding:12px 14px;font-size:15px;margin-bottom:10px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:10}
 .sheet{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 22px)}
 .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 12px);transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;font-size:16px;z-index:20}
@@ -128,6 +135,7 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){
    Replays every week from the start, so back-dated or deleted runs always give the right plan. */
 function nextStep(w, prevFeel, missedBefore){
   const lvl = w.level;
+  if (w.holiday && !w.done) return { level: lvl, note: '🏖️ Holiday — no change', missed: missedBefore, feel: prevFeel };
   if (w.done){
     const feel = w.feel || 'ok';
     let next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prevFeel === 'easy' ? 2 : 1) : 1);
@@ -158,7 +166,7 @@ function compute(){
     const runs = S.runs.filter(r => r.date >= wk && r.date < end);
     const best = runs.reduce((m,r) => Math.max(m, r.km), 0);
     const target = LEVELS[level];
-    const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null };
+    const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null, holiday: !!(S.holiday && S.holiday[wk]) };
     const step = nextStep(w, prevFeel, missed);
     w.next = step.level; w.note = step.note;
     weeks.push(w);
@@ -229,6 +237,7 @@ function weekStreak(weeks){
   let n = 0;
   for (let i = weeks.length - 1; i >= 0; i--){
     if (weeks[i].runs.length) n++;
+    else if (weeks[i].holiday) continue;
     else if (i === weeks.length - 1) continue; // this week not run yet — doesn't break the streak
     else break;
   }
@@ -255,6 +264,8 @@ function toast(msg){
 function render(){
   if (!S || !S.name) return renderSetup();
   setLevels(goalKm());
+  S.holiday = S.holiday || {};
+  if (S.holidayOn && !S.holiday[monday(today())]){ S.holiday[monday(today())] = true; save(); }
   nav.classList.remove('hidden');
   nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   tab === 'week' ? renderWeek() : renderProgress();
@@ -324,11 +335,13 @@ function renderWeek(){
     <h1>Hi ${esc(S.name)} 👋</h1>
     <p class="sub">This week · ${fmtShort(w.wk)} – ${fmtShort(weekEnd)} · no set days</p>
 
+
     <div class="card">
+      ${w.holiday && !w.done ? '<div class="banner">🏖️ Run if you fancy it. If you don\'t, the plan just picks up where you left off.</div>' : ''}
       <div class="task">
         <div class="tick ${w.done ? 'on' : ''}">${w.done ? '✓' : ''}</div>
         <div>
-          <div class="label">Main run</div>
+          <div class="label">Main run${w.holiday ? ' · optional' : ''}</div>
           <b>${km(w.target)} km</b>
           <div class="muted small">${walkNote(w.level, w.target)}</div>
         </div>
@@ -368,9 +381,20 @@ function renderWeek(){
     </div>
 
     ${w.runs.length ? `<div class="card"><h2>This week's runs</h2>${w.runs.map(runRow).join('')}</div>` : ''}
+
+    <button class="hol" id="holToggle">
+      <span style="font-size:26px">🏖️</span>
+      <span class="t"><b>Holiday mode</b><br><span class="muted small">${S.holidayOn ? 'On — no pressure this week' : 'Away or busy? Turn on so missed weeks don\'t count'}</span></span>
+      <span class="switch ${S.holidayOn ? 'on' : ''}"></span>
+    </button>
   `;
   bindFeel(w.wk);
-  bindDeletes();
+  bindEdits();
+  document.getElementById('holToggle').onclick = () => {
+    S.holidayOn = !S.holidayOn;
+    if (S.holidayOn) S.holiday[w.wk] = true; else delete S.holiday[w.wk];
+    save(); render(); toast(S.holidayOn ? 'Holiday mode on 🏖️' : 'Welcome back 👋');
+  };
   document.getElementById('saveRun').onclick = saveRun;
 }
 
@@ -391,13 +415,50 @@ function runRow(r){
   return `<div class="run"><div class="main">
       <b>${km(r.km)} km</b>${r.secs ? ` · ${fmtTime(r.secs)} · <span class="muted">${pace}</span>` : ''}
       <div class="muted small">${fmtDay(r.date)}${r.notes ? ' — ' + esc(r.notes) : ''}</div>
-    </div><button class="x" data-del="${r.id}">Delete</button></div>`;
+    </div><button class="x" data-edit="${r.id}">Edit</button></div>`;
 }
-function bindDeletes(){
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+function bindEdits(){
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editRun(b.dataset.edit));
+}
+function editRun(id){
+  const r = S.runs.find(x => x.id === id); if (!r) return;
+  const m = r.secs ? Math.floor(r.secs/60) : '', sc = r.secs ? r.secs % 60 : '';
+  sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">
+      <h2 style="font-size:24px">Edit run</h2>
+      <label class="f">Distance</label>
+      <div class="unit"><input id="eDist" type="number" inputmode="decimal" step="0.01" value="${r.km}"><span>km</span></div>
+      <label class="f">Time</label>
+      <div class="row">
+        <div class="unit"><input id="eMin" type="number" inputmode="numeric" placeholder="0" value="${m}"><span>min</span></div>
+        <div class="unit"><input id="eSec" type="number" inputmode="numeric" placeholder="0" value="${sc}"><span>sec</span></div>
+      </div>
+      <label class="f">Date</label>
+      <input id="eDate" type="date" value="${r.date}" max="${today()}">
+      <label class="f">Notes</label>
+      <textarea id="eNotes">${esc(r.notes)}</textarea>
+      <button class="btn" id="eSave">Save changes</button>
+      <div class="row">
+        <button class="btn ghost" id="eCancel">Cancel</button>
+        <button class="btn ghost" id="eDel" style="color:#e0352b">Delete run</button>
+      </div>
+    </div></div>`;
+  const close = () => { sheet.innerHTML = ''; };
+  document.getElementById('eCancel').onclick = close;
+  document.getElementById('eSave').onclick = () => {
+    const d = parseFloat(document.getElementById('eDist').value);
+    if (!d || d <= 0 || d > 50){ toast('Check the distance'); return; }
+    const secs = (parseInt(document.getElementById('eMin').value || '0',10))*60 + (parseInt(document.getElementById('eSec').value || '0',10));
+    r.km = d; r.secs = secs || null;
+    r.date = document.getElementById('eDate').value || r.date;
+    r.notes = document.getElementById('eNotes').value.trim();
+    if (r.date < S.startWeek) S.startWeek = monday(r.date);
+    S.runs.sort((a,b) => a.date.localeCompare(b.date));
+    save(); close(); render(); toast('Run updated');
+  };
+  document.getElementById('eDel').onclick = () => {
     if (!confirm('Delete this run?')) return;
-    S.runs = S.runs.filter(r => r.id !== b.dataset.del); save(); render();
-  });
+    S.runs = S.runs.filter(x => x.id !== id); save(); close(); render(); toast('Run deleted');
+  };
 }
 
 function saveRun(){
@@ -560,7 +621,7 @@ function renderProgress(){
       <button class="btn ghost" id="reset" style="color:#e0352b">Start again</button>
     </div>
   `;
-  bindDeletes();
+  bindEdits();
   const nudge = d => {
     if ((d < 0 && w.level === 0) || (d > 0 && w.level === MAX)) return;
     S.adjust[w.wk] = (S.adjust[w.wk] || 0) + d; save(); render();
