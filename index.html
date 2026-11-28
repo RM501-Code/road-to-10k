@@ -82,6 +82,31 @@ nav button.on{color:var(--accent)}
 .switch.on::after{transform:translateX(20px)}
 .hol{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:20px;padding:14px 18px;margin-bottom:14px;width:100%;text-align:left;color:var(--text)}
 .hol .t{flex:1}
+.meal{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.meal:first-of-type{border-top:none}
+.meal .n{flex:0 0 92px;font-weight:600}
+.mval{flex:0 0 70px;background:none;color:var(--text);font-size:20px;font-weight:700;text-align:right;padding:6px 4px}
+.mval.zero{color:var(--muted);font-weight:500}
+.meal input{flex:1;min-width:0;padding:11px 12px;font-size:18px}
+.plus{flex:0 0 46px;height:46px;border-radius:14px;background:var(--accent);color:#fff;font-size:26px;font-weight:700}
+.drinks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.drinks button{background:var(--field);color:var(--text);border-radius:14px;padding:12px 8px;font-size:15px;font-weight:600;text-align:left}
+.drinks button small{display:block;color:var(--muted);font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--field);border-radius:999px;padding:6px 6px 6px 12px;margin:6px 6px 0 0;font-size:15px}
+.chip button{background:var(--line);color:var(--text);border-radius:50%;width:24px;height:24px;font-size:14px;line-height:1}
+.daynav{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px}
+.daynav button{background:var(--card);color:var(--text);width:46px;height:46px;border-radius:50%;font-size:22px}
+.daynav button:disabled{opacity:.3}
+.daynav .d{text-align:center;font-weight:700;font-size:19px}
+.total{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.wrow{display:flex;align-items:center;padding:11px 0;border-top:1px solid var(--line);font-size:17px;width:100%;background:none;color:var(--text);text-align:left}
+.wrow:first-of-type{border-top:none}
+.wrow .dn{flex:0 0 56px;font-weight:600}
+.wrow .tt{flex:1}
+.wrow.sel{font-weight:700}
+.wrow.sel .dn{color:var(--accent)}
+.neg{background:#fde4e2;color:#d70015}
+@media (prefers-color-scheme: dark){ .neg{background:#3b1714;color:#ff6961} }
 .banner{background:var(--good-soft);color:var(--text);border-radius:14px;padding:12px 14px;font-size:15px;margin-bottom:10px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:10}
 .sheet{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 22px)}
@@ -94,7 +119,8 @@ svg text{fill:var(--muted);font-size:11px}
 <body>
 <main id="app"></main>
 <nav id="nav" class="hidden">
-  <button data-tab="week" class="on"><span class="i">🏃</span>This week</button>
+  <button data-tab="week" class="on"><span class="i">🏃</span>Running</button>
+  <button data-tab="diet"><span class="i">🍽️</span>Diet</button>
   <button data-tab="progress"><span class="i">📈</span>Progress</button>
 </nav>
 <div id="sheet"></div>
@@ -268,7 +294,7 @@ function render(){
   if (S.holidayOn && !S.holiday[monday(today())]){ S.holiday[monday(today())] = true; save(); }
   nav.classList.remove('hidden');
   nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  tab === 'week' ? renderWeek() : renderProgress();
+  tab === 'week' ? renderWeek() : tab === 'diet' ? renderDiet() : renderProgress();
 }
 
 function renderSetup(editing){
@@ -499,6 +525,263 @@ function showFeelSheet(w){
     render();
   }, sheet);
   sheet.querySelector('.sheet-bg').onclick = e => { if (e.target.classList.contains('sheet-bg')){ sheet.innerHTML=''; render(); } };
+}
+
+/* ================= DIET ================= */
+const DRINKS = [
+  ['🍺','Pint of beer',200,1], ['🥫','Can / bottle of beer',140,1],
+  ['🍷','Glass of wine',160,1], ['🍾','½ bottle of wine',300,2],
+  ['🥃','Spirit & mixer',120,1], ['🥂','Glass of prosecco',90,1],
+];
+const MEALS = [['b','Breakfast'],['l','Lunch'],['d','Dinner'],['s','Snacks']];
+let dietDay = null;           // selected date on the Diet tab
+let dietWeekOffset = 0;
+
+function DT(){ S.diet = S.diet || { goal: 2100, units: 'kg', days: {} }; return S.diet; }
+function dayRec(date, create){
+  const D = DT(); if (!D.days[date] && create) D.days[date] = { b:0, l:0, d:0, s:0, drinks: [] };
+  return D.days[date];
+}
+const drinkKcal = r => (r && r.drinks ? r.drinks.reduce((a,x)=>a+x.k,0) : 0);
+const drinkCount = r => (r && r.drinks ? r.drinks.reduce((a,x)=>a+x.n,0) : 0);
+const dayTotal = r => r ? (r.b||0)+(r.l||0)+(r.d||0)+(r.s||0)+drinkKcal(r) : 0;
+const isLogged = r => dayTotal(r) > 0;
+const n0 = v => Math.round(v).toLocaleString('en-GB');
+const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + n0(Math.abs(v));
+
+// Weight helpers (stored in kg)
+const KG_PER_LB = 0.45359237;
+function fmtWeight(kg){
+  if (DT().units === 'st'){ const lbs = kg / KG_PER_LB; const st = Math.floor(lbs/14); return `${st} st ${(lbs - st*14).toFixed(1)} lb`; }
+  return `${kg.toFixed(1)} kg`;
+}
+function fmtWeightDiff(kg){
+  const sign = kg > 0.05 ? '+' : kg < -0.05 ? '−' : '';
+  if (DT().units === 'st') return `${sign}${Math.abs(kg/KG_PER_LB).toFixed(1)} lb`;
+  return `${sign}${Math.abs(kg).toFixed(1)} kg`;
+}
+function weights(){ return Object.entries(DT().days).filter(([,r]) => r.w).map(([d,r]) => ({ d, w: r.w })).sort((a,b)=>a.d.localeCompare(b.d)); }
+function avgAround(list, end){        // 7-day average ending on `end` (missed days just skipped)
+  const from = addDays(end, -6);
+  const xs = list.filter(x => x.d >= from && x.d <= end);
+  return xs.length ? xs.reduce((a,x)=>a+x.w,0)/xs.length : null;
+}
+
+function weekSummary(wk){
+  const D = DT(), g = D.goal, t = today();
+  let bank = 0, weekend = 2*g, drinks = 0, loggedDays = 0, eaten = 0;
+  const days = [];
+  for (let i = 0; i < 7; i++){
+    const date = addDays(wk, i), r = D.days[date], tot = dayTotal(r), logged = isLogged(r);
+    const isWeekend = i >= 5;
+    drinks += drinkCount(r);
+    if (logged){ loggedDays++; eaten += tot; }
+    let diff = null;
+    if (logged && date < t){ diff = g - tot; bank += diff; }
+    else if (logged && date === t){ diff = g - tot; if (diff < 0) bank += diff; }   // today only counts once you're over
+    // Weekend pot: weekdays bank into it, weekend eating comes out of it
+    if (!isWeekend){ if (logged && (date < t || tot > g)) weekend += g - tot; }
+    else if (logged) weekend -= tot;
+    days.push({ date, tot, logged, diff, future: date > t });
+  }
+  return { days, bank, weekend, drinks, loggedDays, eaten };
+}
+
+function renderDiet(){
+  const D = DT(), g = D.goal, t = today();
+  if (!dietDay || dietDay > t) dietDay = t;
+  const r = dayRec(dietDay) || { b:0,l:0,d:0,s:0,drinks:[] };
+  const tot = dayTotal(r), left = g - tot;
+  const pct = Math.min(100, tot / g * 100);
+  const wk = monday(dietDay);
+  const W = weekSummary(wk);
+  const isToday = dietDay === t;
+  const dayLabel = isToday ? 'Today' : dietDay === addDays(t,-1) ? 'Yesterday' : fmtDay(dietDay);
+
+  // weight
+  const ws = weights();
+  const latest = ws[ws.length-1];
+  const avgNow = latest ? avgAround(ws, t) ?? avgAround(ws, latest.d) : null;
+  const avgPrev = latest ? avgAround(ws, addDays(t, -7)) : null;
+  let wUnitInputs;
+  if (D.units === 'st'){
+    let st = '', lb = '';
+    if (r.w){ const lbs = r.w / KG_PER_LB; st = Math.floor(lbs/14); lb = (lbs - st*14).toFixed(1); }
+    wUnitInputs = `<div class="unit" style="flex:1"><input id="wSt" type="number" inputmode="numeric" placeholder="st" value="${st}"><span>st</span></div>
+                   <div class="unit" style="flex:1"><input id="wLb" type="number" inputmode="decimal" step="0.1" placeholder="lb" value="${lb}"><span>lb</span></div>`;
+  } else {
+    wUnitInputs = `<div class="unit" style="flex:2"><input id="wKg" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 92.4" value="${r.w ? r.w.toFixed(1) : ''}"><span>kg</span></div>`;
+  }
+
+  app.innerHTML = `
+    <h1>Diet</h1>
+    <p class="sub">${n0(g)} calories a day · Mon–Sun</p>
+
+    <div class="daynav">
+      <button id="prevDay">‹</button>
+      <div class="d">${dayLabel}<div class="muted small" style="font-weight:500">${fmtDay(dietDay)}</div></div>
+      <button id="nextDay" ${isToday ? 'disabled' : ''}>›</button>
+    </div>
+
+    <div class="card">
+      <div class="total">
+        <div><div class="label">${dayLabel}</div><div class="big">${n0(tot)}</div></div>
+        <div style="text-align:right"><span class="pill ${left < 0 ? 'neg' : 'good'}">${left >= 0 ? n0(left) + ' left' : n0(-left) + ' over'}</span>
+          <div class="muted small" style="margin-top:4px">of ${n0(g)}</div></div>
+      </div>
+      <div class="bar"><div style="width:${pct}%;${left < 0 ? 'background:#d70015' : ''}"></div></div>
+    </div>
+
+    <div class="card">
+      <h2>Food</h2>
+      ${MEALS.map(([k,name]) => `
+        <div class="meal">
+          <div class="n">${name}</div>
+          <button class="mval ${r[k] ? '' : 'zero'}" data-edit-meal="${k}">${r[k] ? n0(r[k]) : '0'}</button>
+          <input data-add="${k}" type="number" inputmode="numeric" placeholder="add">
+          <button class="plus" data-addbtn="${k}">+</button>
+        </div>`).join('')}
+      <div class="muted small" style="margin-top:8px">Type calories and tap +. It adds on, so lunch can be logged in bits. Tap a number to change it.</div>
+    </div>
+
+    <div class="card">
+      <div class="total"><h2 style="margin:0">Drinks</h2>
+        <div class="muted">${drinkCount(r)} drink${drinkCount(r)===1?'':'s'} · ${n0(drinkKcal(r))} cals</div></div>
+      <div class="drinks">${DRINKS.map(([e,n,k],i) =>
+        `<button data-drink="${i}">${e} ${n}<small>~${k} cals</small></button>`).join('')}</div>
+      <div class="meal" style="border-top:none;margin-top:6px">
+        <div class="n">Other</div>
+        <input id="otherDrink" type="number" inputmode="numeric" placeholder="cals">
+        <button class="plus" id="otherBtn">+</button>
+      </div>
+      ${r.drinks && r.drinks.length ? `<div>${r.drinks.map((x,i) =>
+        `<span class="chip">${esc(x.e)} ${esc(x.name)} · ${x.k}<button data-undrink="${i}" aria-label="Remove">✕</button></span>`).join('')}</div>` : ''}
+    </div>
+
+    <div class="card">
+      <div class="label">Week of ${fmtShort(wk)}</div>
+      <div class="grid" style="margin:6px 0 10px">
+        <div><div class="big" style="font-size:30px;${W.bank < 0 ? 'color:#d70015' : 'color:var(--good)'}">${signed(W.bank)}</div><div class="muted small">In the bank</div></div>
+        <div><div class="big" style="font-size:30px">${n0(Math.max(0, W.weekend))}</div><div class="muted small">For Sat + Sun${dietDay <= addDays(wk,4) ? ' if on target till Fri' : ' left'}</div></div>
+      </div>
+      ${W.days.map((x,i) => `
+        <button class="wrow ${x.date === dietDay ? 'sel' : ''}" data-day="${x.date}" ${x.future ? 'disabled' : ''}>
+          <span class="dn">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][i]}</span>
+          <span class="tt">${x.logged ? n0(x.tot) : '<span class="muted">—</span>'}</span>
+          ${x.diff !== null && (x.date < t || x.diff < 0) ? `<span class="pill ${x.diff < 0 ? 'neg' : 'good'}">${signed(x.diff)}</span>`
+            : x.date === t && x.logged ? '<span class="muted small">today</span>' : ''}
+        </button>`).join('')}
+      <div class="muted small" style="margin-top:10px">🍺 ${W.drinks} drink${W.drinks===1?'':'s'} this week · days not logged don't count</div>
+    </div>
+
+    <div class="card">
+      <h2>Weigh-in <span class="muted small" style="font-weight:500">· ${dayLabel.toLowerCase()}</span></h2>
+      <div class="row" style="align-items:center">
+        ${wUnitInputs}
+        <button class="btn" id="saveW" style="flex:1;margin:0">Save</button>
+      </div>
+      ${latest ? `
+        <div class="grid" style="margin-top:14px">
+          <div><div class="k muted small" style="font-weight:600">7-day average</div><div style="font-size:24px;font-weight:700">${fmtWeight(avgNow)}</div></div>
+          <div><div class="k muted small" style="font-weight:600">vs last week</div><div style="font-size:24px;font-weight:700">${avgPrev ? fmtWeightDiff(avgNow - avgPrev) : '—'}</div></div>
+        </div>
+        ${weightChart(ws)}
+        <div class="muted small">Daily weight jumps around — the average line is the one to watch. Missed days are fine.</div>` :
+        '<div class="muted small" style="margin-top:10px">Best first thing in the morning. Missed days are fine — it uses a 7-day average.</div>'}
+    </div>
+
+    <div class="card">
+      <h2>Diet settings</h2>
+      <label class="f" style="margin-top:0">Daily calorie goal</label>
+      <div class="row"><div class="unit"><input id="calGoal" type="number" inputmode="numeric" value="${g}"><span>cals</span></div>
+        <button class="btn ghost" id="saveGoal" style="margin:0">Save</button></div>
+      <label class="f">Weight in</label>
+      <div class="feel" style="margin-top:0">
+        <button data-units="kg" class="${D.units==='kg'?'sel':''}">kg</button>
+        <button data-units="st" class="${D.units==='st'?'sel':''}">stone & lb</button>
+      </div>
+    </div>`;
+
+  // --- handlers ---
+  const setDay = d => { dietDay = d; renderDiet(); };
+  document.getElementById('prevDay').onclick = () => setDay(addDays(dietDay,-1));
+  document.getElementById('nextDay').onclick = () => setDay(addDays(dietDay,1));
+  app.querySelectorAll('[data-day]').forEach(b => b.onclick = () => setDay(b.dataset.day));
+
+  const addTo = k => {
+    const inp = app.querySelector(`[data-add="${k}"]`); const v = parseInt(inp.value, 10);
+    if (!v){ inp.focus(); return; }
+    const rec = dayRec(dietDay, true); rec[k] = Math.max(0, (rec[k]||0) + v); save(); renderDiet();
+    toast(`+${n0(v)} added`);
+  };
+  app.querySelectorAll('[data-addbtn]').forEach(b => b.onclick = () => addTo(b.dataset.addbtn));
+  app.querySelectorAll('[data-add]').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') addTo(i.dataset.add); });
+  app.querySelectorAll('[data-edit-meal]').forEach(b => b.onclick = () => editMeal(b.dataset.editMeal));
+
+  app.querySelectorAll('[data-drink]').forEach(b => b.onclick = () => {
+    const [e,name,k,n] = DRINKS[b.dataset.drink];
+    dayRec(dietDay, true).drinks.push({ e, name, k, n }); save(); renderDiet(); toast(`${e} added`);
+  });
+  document.getElementById('otherBtn').onclick = () => {
+    const v = parseInt(document.getElementById('otherDrink').value, 10); if (!v) return;
+    dayRec(dietDay, true).drinks.push({ e:'🍹', name:'Drink', k:v, n:1 }); save(); renderDiet();
+  };
+  app.querySelectorAll('[data-undrink]').forEach(b => b.onclick = () => {
+    dayRec(dietDay).drinks.splice(Number(b.dataset.undrink), 1); save(); renderDiet();
+  });
+
+  document.getElementById('saveW').onclick = () => {
+    let kg;
+    if (D.units === 'st'){
+      const st = parseFloat(document.getElementById('wSt').value) || 0, lb = parseFloat(document.getElementById('wLb').value) || 0;
+      kg = (st*14 + lb) * KG_PER_LB;
+    } else kg = parseFloat(document.getElementById('wKg').value);
+    const rec = dayRec(dietDay, true);
+    if (!kg){ delete rec.w; save(); renderDiet(); toast('Weigh-in cleared'); return; }
+    if (kg < 30 || kg > 300){ toast('Check that weight'); return; }
+    rec.w = Math.round(kg*100)/100; save(); renderDiet(); toast('Weight saved');
+  };
+  document.getElementById('saveGoal').onclick = () => {
+    const v = parseInt(document.getElementById('calGoal').value, 10);
+    if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
+    D.goal = v; save(); renderDiet(); toast('Goal saved');
+  };
+  app.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { D.units = b.dataset.units; save(); renderDiet(); });
+}
+
+function editMeal(k){
+  const rec = dayRec(dietDay, true), name = MEALS.find(m => m[0]===k)[1];
+  sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">
+      <h2 style="font-size:24px">${name}</h2>
+      <label class="f">Total calories</label>
+      <div class="unit"><input id="mVal" type="number" inputmode="numeric" value="${rec[k] || ''}" placeholder="0"><span>cals</span></div>
+      <button class="btn" id="mSave">Save</button>
+      <div class="row"><button class="btn ghost" id="mCancel">Cancel</button>
+        <button class="btn ghost" id="mClear" style="color:#e0352b">Clear</button></div>
+    </div></div>`;
+  const done = v => { rec[k] = v; save(); sheet.innerHTML = ''; renderDiet(); };
+  document.getElementById('mSave').onclick = () => done(Math.max(0, parseInt(document.getElementById('mVal').value || '0', 10)));
+  document.getElementById('mClear').onclick = () => done(0);
+  document.getElementById('mCancel').onclick = () => { sheet.innerHTML = ''; };
+}
+
+function weightChart(ws){
+  const since = addDays(today(), -41);
+  const pts = ws.filter(x => x.d >= since);
+  if (pts.length < 2) return '';
+  const W = 320, H = 130, pl = 4, pr = 4, pt = 12, pb = 18;
+  const x0 = dayNum(since), x1 = dayNum(today());
+  const avg = pts.map(p => ({ d: p.d, w: avgAround(ws, p.d) }));
+  const all = pts.map(p=>p.w).concat(avg.map(a=>a.w));
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 1){ lo -= .5; hi += .5; }
+  const X = d => pl + (dayNum(d) - x0) / (x1 - x0) * (W - pl - pr);
+  const Y = w => pt + (hi - w) / (hi - lo) * (H - pt - pb);
+  const dots = pts.map(p => `<circle cx="${X(p.d)}" cy="${Y(p.w)}" r="3" fill="var(--muted)" opacity=".55"/>`).join('');
+  const line = avg.map((a,i) => `${i?'L':'M'}${X(a.d).toFixed(1)},${Y(a.w).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="margin-top:12px" role="img" aria-label="Weight, last 6 weeks">
+    ${dots}<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="${pl}" y="${H-4}">${fmtShort(since)}</text><text x="${W-pr}" y="${H-4}" text-anchor="end">Today</text></svg>
+    <div class="muted small">Dots = daily weigh-ins · orange line = 7-day average</div>`;
 }
 
 function renderProgress(){
