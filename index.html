@@ -537,7 +537,11 @@ const MEALS = [['b','Breakfast'],['l','Lunch'],['d','Dinner'],['s','Snacks']];
 let dietDay = null;           // selected date on the Diet tab
 let dietWeekOffset = 0;
 
-function DT(){ S.diet = S.diet || { goal: 2100, units: 'kg', days: {} }; return S.diet; }
+function DT(){
+  S.diet = S.diet || { goal: 2100, units: 'st', days: {} };
+  if (!S.diet.unitsChosen) S.diet.units = 'st';     // stone & lb unless he's picked otherwise
+  return S.diet;
+}
 function dayRec(date, create){
   const D = DT(); if (!D.days[date] && create) D.days[date] = { b:0, l:0, d:0, s:0, drinks: [] };
   return D.days[date];
@@ -746,7 +750,7 @@ function renderDiet(){
     if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
     D.goal = v; save(); renderDiet(); toast('Goal saved');
   };
-  app.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { D.units = b.dataset.units; save(); renderDiet(); });
+  app.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { D.units = b.dataset.units; D.unitsChosen = true; save(); renderDiet(); });
 }
 
 function editMeal(k){
