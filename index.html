@@ -107,6 +107,8 @@ nav button.on{color:var(--accent)}
 .wrow.sel .dn{color:var(--accent)}
 .neg{background:#fde4e2;color:#d70015}
 @media (prefers-color-scheme: dark){ .neg{background:#3b1714;color:#ff6961} }
+.sec{font-size:24px;margin:26px 4px 12px;display:flex;align-items:center;gap:8px}
+.sec:first-of-type{margin-top:8px}
 .banner{background:var(--good-soft);color:var(--text);border-radius:14px;padding:12px 14px;font-size:15px;margin-bottom:10px}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;z-index:10}
 .sheet{background:var(--card);width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:22px 18px calc(env(safe-area-inset-bottom) + 22px)}
@@ -121,7 +123,7 @@ svg text{fill:var(--muted);font-size:11px}
 <nav id="nav" class="hidden">
   <button data-tab="week" class="on"><span class="i">🏃</span>Running</button>
   <button data-tab="diet"><span class="i">🍽️</span>Diet</button>
-  <button data-tab="progress"><span class="i">📈</span>Progress</button>
+  <button data-tab="progress"><span class="i">📈</span>Summary</button>
 </nav>
 <div id="sheet"></div>
 
@@ -696,9 +698,13 @@ function renderDiet(){
 
     <div class="card">
       <h2>Diet settings</h2>
-      <label class="f" style="margin-top:0">Daily calorie goal</label>
+      <label class="f" style="margin-top:0">Daily calorie limit</label>
       <div class="row"><div class="unit"><input id="calGoal" type="number" inputmode="numeric" value="${g}"><span>cals</span></div>
         <button class="btn ghost" id="saveGoal" style="margin:0">Save</button></div>
+      <label class="f">Goal to aim for</label>
+      <div class="row"><div class="unit"><input id="calTarget" type="number" inputmode="numeric" value="${D.target || 1800}"><span>cals</span></div>
+        <button class="btn ghost" id="saveTarget" style="margin:0">Save</button></div>
+      <div class="muted small" style="margin-top:6px">The bank and daily totals use the limit. The Summary chart shows both lines.</div>
       <label class="f">Weight in</label>
       <div class="feel" style="margin-top:0">
         <button data-units="kg" class="${D.units==='kg'?'sel':''}">kg</button>
@@ -750,6 +756,11 @@ function renderDiet(){
     if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
     D.goal = v; save(); renderDiet(); toast('Goal saved');
   };
+  document.getElementById('saveTarget').onclick = () => {
+    const v = parseInt(document.getElementById('calTarget').value, 10);
+    if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
+    D.target = v; save(); renderDiet(); toast('Goal saved');
+  };
   app.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { D.units = b.dataset.units; D.unitsChosen = true; save(); renderDiet(); });
 }
 
@@ -786,6 +797,90 @@ function weightChart(ws){
     ${dots}<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="${pl}" y="${H-4}">${fmtShort(since)}</text><text x="${W-pr}" y="${H-4}" text-anchor="end">Today</text></svg>
     <div class="muted small">Dots = daily weigh-ins · orange line = 7-day average</div>`;
+}
+
+/* ---------- Diet summary (Summary tab) ---------- */
+function dietWeeks(n){
+  // Average calories per logged day for the last n weeks (today left out until it's finished)
+  const D = DT(), t = today(), cur = monday(t), out = [];
+  for (let i = n - 1; i >= 0; i--){
+    const wk = addDays(cur, -7*i);
+    let sum = 0, days = 0, drinks = 0;
+    for (let j = 0; j < 7; j++){
+      const d = addDays(wk, j), r = D.days[d];
+      drinks += drinkCount(r);
+      if (d < t && isLogged(r)){ sum += dayTotal(r); days++; }
+    }
+    out.push({ wk, avg: days ? sum/days : null, days, drinks });
+  }
+  return out;
+}
+function dietChart(ws){
+  const D = DT(), target = D.target || 1800, limit = D.goal;
+  const W = 320, H = 170, pt = 18, pb = 20, pl = 2, pr = 2;
+  const vals = ws.filter(w => w.avg).map(w => w.avg);
+  const hi = Math.max(limit + 300, ...vals.map(v => v + 200)), lo = Math.min(target - 600, ...vals.map(v => v - 100), 1000);
+  const Y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+  const bw = (W - pl - pr) / ws.length;
+  let out = '';
+  // Zone between target and limit
+  out += `<rect x="0" y="${Y(limit)}" width="${W}" height="${Y(target) - Y(limit)}" fill="var(--good)" opacity=".08"/>`;
+  ws.forEach((w,i) => {
+    const x = pl + i*bw + bw*.18, bwid = bw*.64;
+    if (w.avg){
+      const col = w.avg <= target ? 'var(--good)' : w.avg <= limit ? 'var(--accent)' : '#d70015';
+      out += `<rect x="${x}" y="${Y(w.avg)}" width="${bwid}" height="${H - pb - Y(w.avg)}" rx="4" fill="${col}"/>`;
+      out += `<text x="${x + bwid/2}" y="${Y(w.avg) - 4}" text-anchor="middle">${(w.avg/1000).toFixed(1)}k</text>`;
+    }
+    if (i % 2 === (ws.length - 1) % 2) out += `<text x="${x + bwid/2}" y="${H - 5}" text-anchor="middle">${parse(w.wk).getDate()}/${parse(w.wk).getMonth()+1}</text>`;
+  });
+  out += `<line x1="0" x2="${W}" y1="${Y(target)}" y2="${Y(target)}" stroke="var(--good)" stroke-width="2" stroke-dasharray="5 4"/>`;
+  out += `<line x1="0" x2="${W}" y1="${Y(limit)}" y2="${Y(limit)}" stroke="#d70015" stroke-width="2" stroke-dasharray="5 4"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Average daily calories by week">${out}</svg>
+    <div class="small" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+      <span><span style="color:var(--good)">━ ━</span> Goal ${n0(target)}</span>
+      <span><span style="color:#d70015">━ ━</span> Limit ${n0(limit)}</span>
+    </div>
+    <div class="muted small" style="margin-top:4px">Average per day each week (Mon–Sun), logged days only. Green = at or under goal, orange = between, red = over limit.</div>`;
+}
+function dietSummaryHtml(){
+  const D = DT(), target = D.target || 1800;
+  const all = dietWeeks(12);
+  const firstIdx = all.findIndex(w => w.days || w.drinks);
+  if (firstIdx < 0) return '<div class="card"><div class="muted">Nothing logged on the Diet tab yet</div></div>';
+  const ws = all.slice(Math.min(firstIdx, all.length - 4));   // show at least 4 weeks
+  const thisW = ws[ws.length - 1];
+  const last4 = ws.slice(-4).filter(w => w.avg);
+  const avg4 = last4.length ? last4.reduce((a,w)=>a+w.avg,0)/last4.length : null;
+  const drinks4 = ws.slice(-4).reduce((a,w)=>a+w.drinks,0) / Math.min(4, ws.length);
+  let underStreak = 0;
+  for (let i = ws.length - 2; i >= 0; i--){ if (ws[i].avg && ws[i].avg <= D.goal) underStreak++; else break; }
+  const wl = weights();
+  let weightCard = '';
+  if (wl.length){
+    const first = wl[0], nowAvg = avgAround(wl, wl[wl.length-1].d), startAvg = avgAround(wl, addDays(first.d, 6));
+    weightCard = `
+      <div class="card">
+        <div class="label">Weight</div>
+        <div class="grid">
+          <div><div style="font-size:24px;font-weight:700">${fmtWeight(nowAvg)}</div><div class="muted small">Now (7-day avg)</div></div>
+          <div><div style="font-size:24px;font-weight:700">${wl.length > 1 ? fmtWeightDiff(nowAvg - startAvg) : '—'}</div><div class="muted small">Since ${fmtShort(first.d)}</div></div>
+        </div>
+      </div>`;
+  }
+  const stat = (v, k) => `<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  return `
+    <div class="card">
+      <div class="label">Average calories a day, by week</div>
+      ${dietChart(ws)}
+    </div>
+    <div class="grid" style="margin-bottom:14px">
+      ${stat(thisW.avg ? n0(thisW.avg) : '—', 'Avg / day this week')}
+      ${stat(avg4 ? n0(avg4) : '—', 'Avg / day, last 4 weeks')}
+      ${stat(underStreak + ' wk' + (underStreak===1?'':'s'), `Weeks in a row under ${n0(D.goal)}`)}
+      ${stat(drinks4.toFixed(1).replace(/\.0$/,''), 'Drinks a week (4-wk avg)')}
+    </div>
+    ${weightCard}`;
 }
 
 function renderProgress(){
@@ -852,8 +947,10 @@ function renderProgress(){
   }
 
   app.innerHTML = `
-    <h1>Progress</h1>
-    <p class="sub">Since ${fmtShort(S.startWeek)}</p>
+    <h1>Summary</h1>
+    <p class="sub">${esc(S.name)} · since ${fmtShort(S.startWeek)}</p>
+
+    <h2 class="sec">🏃 Running</h2>
 
     <div class="card">
       <div class="label">Road to ${GK} km</div>
@@ -880,8 +977,13 @@ function renderProgress(){
       ${weeklyChart(weeks)}
     </div>
 
+    <h2 class="sec">🍽️ Diet</h2>
+    ${dietSummaryHtml()}
+
+    <h2 class="sec">🗂️ History</h2>
+
     <div class="card">
-      <h2>Week by week</h2>
+      <h2>Running week by week</h2>
       ${weeks.slice().reverse().map((x,i) => `<div class="hist">
         <b>${fmtShort(x.wk)}</b> · target ${km(x.target)} km
         ${x.done ? '<span class="pill good">✓</span>' : ''}
