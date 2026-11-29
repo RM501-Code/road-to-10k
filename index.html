@@ -613,8 +613,8 @@ function renderDiet(){
   if (D.units === 'st'){
     let st = '', lb = '';
     if (r.w){ const lbs = r.w / KG_PER_LB; st = Math.floor(lbs/14); lb = (lbs - st*14).toFixed(1); }
-    wUnitInputs = `<div class="unit" style="flex:1"><input id="wSt" type="number" inputmode="numeric" placeholder="st" value="${st}"><span>st</span></div>
-                   <div class="unit" style="flex:1"><input id="wLb" type="number" inputmode="decimal" step="0.1" placeholder="lb" value="${lb}"><span>lb</span></div>`;
+    wUnitInputs = `<div class="unit" style="flex:1"><input id="wSt" type="number" inputmode="numeric" placeholder="0" value="${st}"><span>st</span></div>
+                   <div class="unit" style="flex:1"><input id="wLb" type="number" inputmode="decimal" step="0.1" placeholder="0" value="${lb}"><span>lb</span></div>`;
   } else {
     wUnitInputs = `<div class="unit" style="flex:2"><input id="wKg" type="number" inputmode="decimal" step="0.1" placeholder="e.g. 92.4" value="${r.w ? r.w.toFixed(1) : ''}"><span>kg</span></div>`;
   }
@@ -696,21 +696,7 @@ function renderDiet(){
         '<div class="muted small" style="margin-top:10px">Best first thing in the morning. Missed days are fine — it uses a 7-day average.</div>'}
     </div>
 
-    <div class="card">
-      <h2>Diet settings</h2>
-      <label class="f" style="margin-top:0">Daily calorie limit</label>
-      <div class="row"><div class="unit"><input id="calGoal" type="number" inputmode="numeric" value="${g}"><span>cals</span></div>
-        <button class="btn ghost" id="saveGoal" style="margin:0">Save</button></div>
-      <label class="f">Goal to aim for</label>
-      <div class="row"><div class="unit"><input id="calTarget" type="number" inputmode="numeric" value="${D.target || 1800}"><span>cals</span></div>
-        <button class="btn ghost" id="saveTarget" style="margin:0">Save</button></div>
-      <div class="muted small" style="margin-top:6px">The bank and daily totals use the limit. The Summary chart shows both lines.</div>
-      <label class="f">Weight in</label>
-      <div class="feel" style="margin-top:0">
-        <button data-units="kg" class="${D.units==='kg'?'sel':''}">kg</button>
-        <button data-units="st" class="${D.units==='st'?'sel':''}">stone & lb</button>
-      </div>
-    </div>`;
+</div>`;
 
   // --- handlers ---
   const setDay = d => { dietDay = d; renderDiet(); };
@@ -751,17 +737,6 @@ function renderDiet(){
     if (kg < 30 || kg > 300){ toast('Check that weight'); return; }
     rec.w = Math.round(kg*100)/100; save(); renderDiet(); toast('Weight saved');
   };
-  document.getElementById('saveGoal').onclick = () => {
-    const v = parseInt(document.getElementById('calGoal').value, 10);
-    if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
-    D.goal = v; save(); renderDiet(); toast('Goal saved');
-  };
-  document.getElementById('saveTarget').onclick = () => {
-    const v = parseInt(document.getElementById('calTarget').value, 10);
-    if (!v || v < 800 || v > 6000){ toast('Check the goal'); return; }
-    D.target = v; save(); renderDiet(); toast('Goal saved');
-  };
-  app.querySelectorAll('[data-units]').forEach(b => b.onclick = () => { D.units = b.dataset.units; D.unitsChosen = true; save(); renderDiet(); });
 }
 
 function editMeal(k){
