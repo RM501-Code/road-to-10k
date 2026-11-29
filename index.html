@@ -6,12 +6,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Road to 10K">
+<meta name="apple-mobile-web-app-title" content="Colin's Tracker">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<title>Road to 10K</title>
+<title>Colin's Tracker</title>
 <style>
 :root{
   --bg:#f2f2f7; --card:#fff; --text:#111; --muted:#6e6e73; --line:#e5e5ea;
@@ -121,8 +121,8 @@ svg text{fill:var(--muted);font-size:11px}
 <body>
 <main id="app"></main>
 <nav id="nav" class="hidden">
-  <button data-tab="week" class="on"><span class="i">🏃</span>Running</button>
-  <button data-tab="diet"><span class="i">🍽️</span>Diet</button>
+  <button data-tab="diet" class="on"><span class="i">🍽️</span>Diet</button>
+  <button data-tab="week"><span class="i">🏃</span>Running</button>
   <button data-tab="progress"><span class="i">📈</span>Summary</button>
 </nav>
 <div id="sheet"></div>
@@ -273,7 +273,7 @@ function weekStreak(weeks){
 }
 
 /* ---------- UI ---------- */
-let tab = 'week';
+let tab = 'diet';
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
 const sheet = document.getElementById('sheet');
@@ -305,8 +305,8 @@ function renderSetup(editing){
   const gh = g.secs ? Math.floor(g.secs/3600) : '', gm = g.secs ? Math.floor(g.secs%3600/60) : '';
   const presets = [[5,'5 km'],[10,'10 km'],[21.1,'Half marathon']];
   app.innerHTML = `
-    <h1>${editing ? 'Name & goals' : 'Road to 10K'}</h1>
-    <p class="sub">${editing ? 'Change these any time — your runs stay put.' : 'One run a week, a little further each time.'}</p>
+    <h1>${editing ? 'Name & goals' : 'Colin\'s Tracker'}</h1>
+    <p class="sub">${editing ? 'Change these any time — your runs stay put.' : 'Calories every day, a run or two a week.'}</p>
     <div class="card">
       <label class="f" style="margin-top:0">Your name</label>
       <input id="name" type="text" autocomplete="given-name" placeholder="e.g. Dave" value="${esc(S && S.name || '')}">
@@ -347,7 +347,7 @@ function renderSetup(editing){
     if (!S) S = { startLevel: 0, startWeek: monday(today()), runs: [], feels: {}, adjust: {} };
     S.name = name;
     S.goal = { km: pick, secs: secs || null, date: document.getElementById('gdate').value || null };
-    setLevels(S.goal.km); save(); tab = editing ? 'progress' : 'week'; render();
+    setLevels(S.goal.km); save(); tab = editing ? 'progress' : 'diet'; render();
   };
   if (editing) document.getElementById('cancel').onclick = () => render();
 }
@@ -950,6 +950,10 @@ function renderProgress(){
     <h1>Summary</h1>
     <p class="sub">${esc(S.name)} · since ${fmtShort(S.startWeek)}</p>
 
+    <h2 class="sec">🍽️ Diet</h2>
+    ${dietSummaryHtml()}
+
+
     <h2 class="sec">🏃 Running</h2>
 
     <div class="card">
@@ -976,9 +980,6 @@ function renderProgress(){
       <div class="label">Weekly distance</div>
       ${weeklyChart(weeks)}
     </div>
-
-    <h2 class="sec">🍽️ Diet</h2>
-    ${dietSummaryHtml()}
 
     <h2 class="sec">🗂️ History</h2>
 
@@ -1032,7 +1033,7 @@ function renderProgress(){
   };
   document.getElementById('reset').onclick = () => {
     if (!confirm('Delete everything and start again?')) return;
-    localStorage.removeItem(KEY); S = null; tab = 'week'; render();
+    localStorage.removeItem(KEY); S = null; tab = 'diet'; render();
   };
 }
 
