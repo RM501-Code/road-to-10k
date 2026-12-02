@@ -161,52 +161,72 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){
 
 /* ---------- Plan engine ----------
    Replays every week from the start, so back-dated or deleted runs always give the right plan. */
-function nextStep(w, prevFeel, missedBefore){
+/* Walking: 'none' = ran it all, 'bit' = one or two breaks, 'lot' = quite a lot.
+   Up to 3 km, walk breaks are part of the plan so 'a bit' doesn't count against him. */
+function nextStep(w, prev){
   const lvl = w.level;
-  if (w.holiday && !w.done) return { level: lvl, note: '🏖️ Holiday — no change', missed: missedBefore, feel: prevFeel };
+  const carry = { missed: prev.missed, feel: prev.feel, walk: prev.walk, bitRepeat: prev.bitRepeat, lotHard: prev.lotHard };
+  if (w.holiday && !w.done) return { ...carry, level: lvl, note: '🏖️ Holiday — no change' };
   if (w.done){
     const feel = w.feel || 'ok';
-    let next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prevFeel === 'easy' ? 2 : 1) : 1);
-    // Ran further than asked? Build from what he actually did (capped so he can't jump too far)
-    const achieved = Math.min(MAX, Math.floor((w.best - 2 + 0.001)/0.5));
-    if (achieved > lvl) next = Math.max(next, feel === 'hard' ? achieved : achieved + 1);
-    next = Math.min(next, lvl + 3, MAX);
-    let note = lvl === MAX ? `${km(LEVELS[MAX])} km done 🎉 — keep it ticking over`
-      : next > lvl ? `Stepped up to ${km(LEVELS[next])} km`
-      : 'Felt hard — same distance again';
-    return { level: next, note, missed: 0, feel };
+    let walk = w.walk || 'none';
+    if (walk === 'bit' && w.target <= 3) walk = 'none';
+    let next = lvl, note = '', bitRepeat = false, lotHard = false;
+
+    if (walk === 'none'){
+      next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prev.feel === 'easy' && prev.walk === 'none' ? 2 : 1) : 1);
+      // Ran further than asked? Build from what he actually did
+      const achieved = Math.min(MAX, Math.floor((w.best - 2 + 0.001)/0.5));
+      if (achieved > lvl) next = Math.max(next, feel === 'hard' ? achieved : achieved + 1);
+      note = next > lvl ? `Stepped up to ${km(LEVELS[Math.min(next, lvl+3, MAX)])} km` : 'Felt hard — same distance again';
+    } else if (walk === 'bit'){
+      if (feel === 'easy'){ next = lvl + 1; note = `Short walk but felt easy — up to ${km(LEVELS[Math.min(next,MAX)])} km`; }
+      else if (prev.bitRepeat && feel !== 'hard'){ next = lvl + 1; note = `Walk breaks two weeks running — moving up to ${km(LEVELS[Math.min(next,MAX)])} km anyway`; }
+      else { bitRepeat = true; note = 'Walked a bit — same distance again'; }
+    } else {
+      lotHard = feel === 'hard';
+      if (lotHard && prev.lotHard && lvl > 0){ next = lvl - 1; note = `Lots of walking two weeks running — eased back to ${km(LEVELS[next])} km`; }
+      else note = 'Walked quite a lot — same distance again';
+    }
+    next = Math.max(0, Math.min(next, lvl + 3, MAX));
+    if (lvl === MAX) note = `${km(LEVELS[MAX])} km done 🎉 — keep it ticking over`;
+    return { level: next, note, missed: 0, feel, walk, bitRepeat, lotHard };
   }
-  if (w.runs.length){
-    return { level: lvl, note: 'Ran, but short of the target — same again', missed: 0, feel: null };
-  }
-  const missed = missedBefore + 1;
-  if (missed >= 2 && lvl > 0) return { level: lvl - 1, note: `Missed again — eased back to ${km(LEVELS[lvl-1])} km`, missed, feel: null };
-  return { level: lvl, note: 'Missed — same distance again', missed, feel: null };
+  const reset = { feel: null, walk: null, bitRepeat: false, lotHard: false };
+  if (w.runs.length) return { ...reset, level: lvl, note: 'Ran, but short of the target — same again', missed: 0 };
+  const missed = prev.missed + 1;
+  if (missed >= 2 && lvl > 0) return { ...reset, level: lvl - 1, note: `Missed again — eased back to ${km(LEVELS[lvl-1])} km`, missed };
+  return { ...reset, level: lvl, note: 'Missed — same distance again', missed };
 }
 
 function compute(){
   const cur = monday(today());
   const weeks = [];
-  let level = S.startLevel, missed = 0, prevFeel = null;
+  S.walks = S.walks || {};
+  let level = S.startLevel, prev = { missed: 0, feel: null, walk: null, bitRepeat: false, lotHard: false };
+  let nonStopBest = 0;
   for (let wk = S.startWeek; wk <= cur; wk = addDays(wk,7)){
     level = Math.max(0, Math.min(MAX, level + (S.adjust[wk] || 0)));
     const end = addDays(wk,7);
     const runs = S.runs.filter(r => r.date >= wk && r.date < end);
     const best = runs.reduce((m,r) => Math.max(m, r.km), 0);
     const target = LEVELS[level];
-    const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null, holiday: !!(S.holiday && S.holiday[wk]) };
-    const step = nextStep(w, prevFeel, missed);
+    const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null,
+      walk: S.walks[wk] || null, holiday: !!(S.holiday && S.holiday[wk]) };
+    if (w.done && w.walk === 'none' && best > nonStopBest + 0.001){ w.nonStopPB = nonStopBest > 0 || best >= 2; nonStopBest = best; }
+    w.nonStopBest = nonStopBest;
+    const step = nextStep(w, prev);
     w.next = step.level; w.note = step.note;
     weeks.push(w);
     if (wk === cur) break;
-    level = step.level; missed = step.missed; prevFeel = step.feel;
+    level = step.level; prev = step;
   }
   return weeks;
 }
 
 /* ---------- Bonus run & walk-break helpers ---------- */
 const bonusKm = t => Math.max(2, Math.min(5, Math.round(t*0.5*2)/2));
-const walkNote = (lvl, t) => (S.walkStart && t <= 3) || t <= 2.5
+const walkNote = (lvl, t) => t <= 3
   ? 'Walk break in the middle is fine' : t >= 6 ? 'Slow and steady — slower than you think' : 'Any pace — it\'s about the distance';
 
 /* ---------- Stats ---------- */
@@ -384,8 +404,11 @@ function renderWeek(){
       </div>
       ${w.done ? `
         <div class="task" style="display:block">
-          <div class="label">How did the main run feel?</div>
+          <div class="label">Did you walk?</div>
+          ${walkButtons(w.walk)}
+          <div class="label" style="margin-top:14px">How did it feel?</div>
           ${feelButtons(w.feel)}
+          ${w.nonStopPB ? `<p class="small" style="margin:12px 0 0"><span class="pill good">🎉 Longest non-stop run: ${km(w.best)} km</span></p>` : ''}
           <p class="small" style="margin:14px 0 0">${finished
             ? `<span class="pill good">🎉 You've done ${km(LEVELS[MAX])} km!</span>`
             : `Next week: <span class="pill">${km(LEVELS[w.next])} km</span>`}</p>
@@ -431,10 +454,19 @@ function feelButtons(sel){
   return `<div class="feel">${opts.map(([k,e,t]) =>
     `<button data-feel="${k}" class="${sel===k?'sel':''}"><span class="e">${e}</span>${t}</button>`).join('')}</div>`;
 }
+const WALKS = [['none','🏃','Ran it all'],['bit','🚶','A bit'],['lot','🚶‍♂️','Quite a lot']];
+function walkButtons(sel){
+  return `<div class="feel">${WALKS.map(([k,e,t]) =>
+    `<button data-walk="${k}" class="${sel===k?'sel':''}"><span class="e">${e}</span>${t}</button>`).join('')}</div>`;
+}
 function bindFeel(wk, after, root = app){
   root.querySelectorAll('[data-feel]').forEach(b => b.onclick = () => {
     S.feels[wk] = b.dataset.feel; save();
-    if (after) after(); else render();
+    if (after) after('feel'); else render();
+  });
+  root.querySelectorAll('[data-walk]').forEach(b => b.onclick = () => {
+    S.walks = S.walks || {}; S.walks[wk] = b.dataset.walk; save();
+    if (after) after('walk'); else render();
   });
 }
 
@@ -514,19 +546,29 @@ function saveRun(){
 }
 
 function showFeelSheet(w){
-  sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">
-      <div class="label">Main run done ✓</div>
-      <h2 style="font-size:24px">Nice one! How did ${km(w.target)} km feel?</h2>
-      <p class="muted small">This sets next week's distance.</p>
-      ${feelButtons(S.feels[w.wk])}
-    </div></div>`;
-  bindFeel(w.wk, () => {
-    sheet.innerHTML = '';
-    const nw = compute().find(x => x.wk === w.wk);
-    toast(nw.level === MAX && nw.done ? `${km(LEVELS[MAX])} km! Brilliant 🎉` : `Next week: ${km(LEVELS[nw.next])} km`);
-    render();
-  }, sheet);
-  sheet.querySelector('.sheet-bg').onclick = e => { if (e.target.classList.contains('sheet-bg')){ sheet.innerHTML=''; render(); } };
+  const draw = () => {
+    const cur = compute().find(x => x.wk === w.wk);
+    sheet.innerHTML = `<div class="sheet-bg"><div class="sheet">
+        <div class="label">Main run done ✓</div>
+        <h2 style="font-size:24px">Nice one! ${km(w.target)} km done.</h2>
+        <div class="label" style="margin-top:14px">Did you walk?</div>
+        ${walkButtons(S.walks && S.walks[w.wk])}
+        <div class="label" style="margin-top:16px">How did it feel?</div>
+        ${feelButtons(S.feels[w.wk])}
+        <p class="muted small" style="margin:14px 0 0">These two set next week's distance.</p>
+      </div></div>`;
+    bindFeel(w.wk, () => {
+      const walked = S.walks && S.walks[w.wk], felt = S.feels[w.wk];
+      if (walked && felt){
+        sheet.innerHTML = '';
+        const nw = compute().find(x => x.wk === w.wk);
+        toast((nw.nonStopPB ? `🎉 ${km(nw.best)} km non-stop! ` : '') + (nw.level === MAX ? `${km(LEVELS[MAX])} km! Brilliant 🎉` : `Next week: ${km(LEVELS[nw.next])} km`));
+        render();
+      } else draw();
+    }, sheet);
+    sheet.querySelector('.sheet-bg').onclick = e => { if (e.target.classList.contains('sheet-bg')){ sheet.innerHTML=''; render(); } };
+  };
+  draw();
 }
 
 /* ================= DIET ================= */
@@ -944,7 +986,7 @@ function renderProgress(){
       <div class="stat"><div class="v">${km(monthKm)} km</div><div class="k">This month</div></div>
       <div class="stat"><div class="v">${km(longest)} km</div><div class="k">Longest run</div></div>
       <div class="stat"><div class="v">${streak} wk${streak===1?'':'s'}</div><div class="k">Weeks in a row</div></div>
-      <div class="stat"><div class="v">${S.runs.length}</div><div class="k">Total runs</div></div>
+      <div class="stat"><div class="v">${km(weeks[weeks.length-1].nonStopBest)} km</div><div class="k">Longest non-stop</div></div>
       <div class="stat"><div class="v">${km(Math.round(totalKm*10)/10)} km</div><div class="k">Total distance</div></div>
     </div>
 
@@ -963,7 +1005,8 @@ function renderProgress(){
       ${weeks.slice().reverse().map((x,i) => `<div class="hist">
         <b>${fmtShort(x.wk)}</b> · target ${km(x.target)} km
         ${x.done ? '<span class="pill good">✓</span>' : ''}
-        <div class="muted small">${i === 0 ? (x.done ? 'Main run done' : 'In progress') : x.note}
+        ${x.nonStopPB ? '<span class="pill good">🎉 non-stop best</span>' : ''}
+        <div class="muted small">${x.done && (x.walk || x.feel) ? `${x.walk ? {none:'Ran it all',bit:'Walked a bit',lot:'Walked quite a lot'}[x.walk] : ''}${x.walk && x.feel ? ' · ' : ''}${x.feel ? {easy:'😀 Easy',ok:'🙂 OK',hard:'😮‍💨 Hard'}[x.feel] : ''}<br>` : ''}${i === 0 ? (x.done ? 'Main run done' : 'In progress') : x.note}
           ${x.runs.length ? ` · ${x.runs.length} run${x.runs.length>1?'s':''}, ${km(x.runs.reduce((a,r)=>a+r.km,0))} km` : ''}</div>
       </div>`).join('')}
     </div>
@@ -1003,7 +1046,7 @@ function renderProgress(){
   document.getElementById('restore').onclick = () => {
     const txt = prompt('Paste the backup here:'); if (!txt) return;
     try { const d = JSON.parse(txt); if (!d.runs || !d.startWeek) throw 0;
-      d.feels = d.feels || {}; d.adjust = d.adjust || {}; d.startLevel = d.startLevel || 0; S = d; save(); render(); toast('Restored');
+      d.feels = d.feels || {}; d.adjust = d.adjust || {}; d.startLevel = d.startLevel || 0; d.walks = d.walks || {}; S = d; save(); render(); toast('Restored');
     } catch(e){ toast('That backup didn\'t work'); }
   };
   document.getElementById('reset').onclick = () => {
