@@ -164,7 +164,7 @@ function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){
 /* Walking: 'none' = ran it all, 'bit' = one or two breaks, 'lot' = quite a lot.
    Up to 3 km, walk breaks are part of the plan so 'a bit' doesn't count against him. */
 function nextStep(w, prev){
-  const lvl = w.level;
+  const lvl = w.level, st = w.step || 1;
   const carry = { missed: prev.missed, feel: prev.feel, walk: prev.walk, bitRepeat: prev.bitRepeat, lotHard: prev.lotHard };
   if (w.holiday && !w.done) return { ...carry, level: lvl, note: '🏖️ Holiday — no change' };
   if (w.done){
@@ -174,14 +174,14 @@ function nextStep(w, prev){
     let next = lvl, note = '', bitRepeat = false, lotHard = false;
 
     if (walk === 'none'){
-      next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prev.feel === 'easy' && prev.walk === 'none' ? 2 : 1) : 1);
+      next = lvl + (feel === 'hard' ? 0 : feel === 'easy' ? (prev.feel === 'easy' && prev.walk === 'none' ? Math.max(2, st) : st) : st);
       // Ran further than asked? Build from what he actually did
       const achieved = Math.min(MAX, Math.floor((w.best - 2 + 0.001)/0.5));
       if (achieved > lvl) next = Math.max(next, feel === 'hard' ? achieved : achieved + 1);
       note = next > lvl ? `Stepped up to ${km(LEVELS[Math.min(next, lvl+3, MAX)])} km` : 'Felt hard — same distance again';
     } else if (walk === 'bit'){
-      if (feel === 'easy'){ next = lvl + 1; note = `Short walk but felt easy — up to ${km(LEVELS[Math.min(next,MAX)])} km`; }
-      else if (prev.bitRepeat && feel !== 'hard'){ next = lvl + 1; note = `Walk breaks two weeks running — moving up to ${km(LEVELS[Math.min(next,MAX)])} km anyway`; }
+      if (feel === 'easy'){ next = lvl + st; note = `Short walk but felt easy — up to ${km(LEVELS[Math.min(next,MAX)])} km`; }
+      else if (prev.bitRepeat && feel !== 'hard'){ next = lvl + st; note = `Walk breaks two weeks running — moving up to ${km(LEVELS[Math.min(next,MAX)])} km anyway`; }
       else { bitRepeat = true; note = 'Walked a bit — same distance again'; }
     } else {
       lotHard = feel === 'hard';
@@ -199,24 +199,65 @@ function nextStep(w, prev){
   return { ...reset, level: lvl, note: 'Missed — same distance again', missed };
 }
 
+/* ---------- Race mode ----------
+   With a goal date set, the plan builds to a peak long run (80% of race distance)
+   two weeks before race day, eases off for a taper week, then race week. */
+const levelFor = k => { const i = LEVELS.findIndex(l => l >= k - 0.001); return i < 0 ? MAX : i; };
+function raceInfo(){
+  const G = S.goal; if (!G || !G.date || G.date < S.startWeek) return null;
+  const raceWk = monday(G.date);
+  return { date: G.date, km: G.km, raceWk, taperWk: addDays(raceWk, -7), peakWk: addDays(raceWk, -14),
+           peakLvl: levelFor(Math.round(G.km * 0.8 * 2) / 2), taperLvl: levelFor(Math.round(G.km * 0.6 * 2) / 2) };
+}
+// How many 0.5 km steps to add after a good week, so the long run hits its peak in time (max 1 km a week)
+function raceStep(R, wk, lvl){
+  if (!R || wk >= R.peakWk) return 1;
+  const left = Math.round((parse(R.peakWk) - parse(wk)) / (7*864e5));
+  return Math.max(1, Math.min(2, Math.ceil((R.peakLvl - lvl) / left)));
+}
+function raceTarget(R, wk, lvl){
+  if (R && wk === R.raceWk) return R.km;
+  if (R && wk === R.taperWk) return LEVELS[Math.min(lvl, R.taperLvl)];
+  return LEVELS[lvl];
+}
+// Plan from now to race day, assuming every week goes OK
+function racePlan(weeks, R){
+  const w = weeks[weeks.length - 1], out = [];
+  let lvl = w.done ? w.next : w.level, wk = w.done ? addDays(w.wk, 7) : w.wk;
+  if (w.done) out.push({ wk: w.wk, target: w.target, done: true });
+  for (; wk <= R.raceWk; wk = addDays(wk, 7)){
+    out.push({ wk, target: raceTarget(R, wk, lvl), race: wk === R.raceWk, taper: wk === R.taperWk, peak: wk === R.peakWk });
+    if (wk < R.peakWk) lvl = Math.min(MAX, lvl + raceStep(R, wk, lvl));
+  }
+  return out;
+}
+
 function compute(){
   const cur = monday(today());
   const weeks = [];
   S.walks = S.walks || {};
   let level = S.startLevel, prev = { missed: 0, feel: null, walk: null, bitRepeat: false, lotHard: false };
   let nonStopBest = 0;
+  const R = raceInfo();
   for (let wk = S.startWeek; wk <= cur; wk = addDays(wk,7)){
     level = Math.max(0, Math.min(MAX, level + (S.adjust[wk] || 0)));
     const end = addDays(wk,7);
     const runs = S.runs.filter(r => r.date >= wk && r.date < end);
     const best = runs.reduce((m,r) => Math.max(m, r.km), 0);
-    const target = LEVELS[level];
+    const target = raceTarget(R, wk, level);
     const w = { wk, level, target, runs, best, done: best >= target - 0.05, feel: S.feels[wk] || null,
-      walk: S.walks[wk] || null, holiday: !!(S.holiday && S.holiday[wk]) };
+      walk: S.walks[wk] || null, holiday: !!(S.holiday && S.holiday[wk]), step: raceStep(R, wk, level),
+      race: !!(R && wk === R.raceWk), taper: !!(R && wk === R.taperWk), peak: !!(R && wk === R.peakWk) };
     if (w.done && w.walk === 'none' && best > nonStopBest + 0.001){ w.nonStopPB = nonStopBest > 0 || best >= 2; nonStopBest = best; }
     w.nonStopBest = nonStopBest;
-    const step = nextStep(w, prev);
+    let step = nextStep(w, prev);
+    if (w.peak && w.done) step = { ...step, note: 'Longest run before race day ✓ — easing off next week' };
+    if (w.taper || w.race){    // taper & race weeks don't change the underlying level
+      step = { ...step, level };
+      step.note = w.race ? (w.done ? `🏁 Race done — ${km(w.best)} km!` : '🏁 Race week') : (w.done ? 'Taper done — fresh legs for race day' : 'Taper week');
+    }
     w.next = step.level; w.note = step.note;
+    w.nextTarget = raceTarget(R, addDays(wk, 7), step.level);
     weeks.push(w);
     if (wk === cur) break;
     level = step.level; prev = step;
@@ -311,6 +352,7 @@ function toast(msg){
 
 function render(){
   if (!S || !S.name) return renderSetup();
+  if (!S.race2027){ S.race2027 = true; S.goal = { ...S.goal, km: 10, date: '2027-01-31' }; save(); }
   setLevels(goalKm());
   S.holiday = S.holiday || {};
   if (S.holidayOn && !S.holiday[monday(today())]){ S.holiday[monday(today())] = true; save(); }
@@ -365,7 +407,7 @@ function renderSetup(editing){
     if (!name){ toast('Add your name first'); return; }
     const secs = (+document.getElementById('gh').value || 0)*3600 + (+document.getElementById('gm').value || 0)*60;
     if (!S) S = { startLevel: 0, startWeek: monday(today()), runs: [], feels: {}, adjust: {} };
-    S.name = name;
+    S.name = name; S.race2027 = true;
     S.goal = { km: pick, secs: secs || null, date: document.getElementById('gdate').value || null };
     setLevels(S.goal.km); save(); tab = editing ? 'progress' : 'diet'; render();
   };
@@ -382,6 +424,7 @@ function renderWeek(){
   app.innerHTML = `
     <h1>Hi ${esc(S.name)} 👋</h1>
     <p class="sub">This week · ${fmtShort(w.wk)} – ${fmtShort(weekEnd)} · no set days</p>
+    ${raceBanner(w)}
 
 
     <div class="card">
@@ -389,16 +432,18 @@ function renderWeek(){
       <div class="task">
         <div class="tick ${w.done ? 'on' : ''}">${w.done ? '✓' : ''}</div>
         <div>
-          <div class="label">Main run${w.holiday ? ' · optional' : ''}</div>
-          <b>${km(w.target)} km</b>
-          <div class="muted small">${walkNote(w.level, w.target)}</div>
+          <div class="label">${w.race ? '🏁 Race day' : w.taper ? 'Main run · taper week' : w.peak ? 'Main run · longest before race day' : 'Main run'}${w.holiday ? ' · optional' : ''}</div>
+          <b>${km(w.target)} km${w.race ? ` · ${fmtDay(S.goal.date)}` : ''}</b>
+          <div class="muted small">${w.race ? 'Start slower than feels right. Walk breaks are fine — just get round.'
+            : w.taper ? 'Easing off so your legs are fresh for race day'
+            : w.target >= 6 ? 'Walk breaks are fine — it\'s time on your feet that counts' : walkNote(w.level, w.target)}</div>
         </div>
       </div>
       <div class="task">
         <div class="tick ${bonusDone ? 'on' : ''}">${bonusDone ? '✓' : ''}</div>
         <div>
-          <div class="label">Bonus run · optional</div>
-          <b>${km(bonusKm(w.target))} km easy</b>
+          <div class="label">Bonus run · optional${w.race ? ' · early in the week' : ''}</div>
+          <b>${w.race ? '2' : km(bonusKm(w.target))} km easy</b>
           <div class="muted small">Nice to have — the plan doesn't need it</div>
         </div>
       </div>
@@ -411,7 +456,7 @@ function renderWeek(){
           ${w.nonStopPB ? `<p class="small" style="margin:12px 0 0"><span class="pill good">🎉 Longest non-stop run: ${km(w.best)} km</span></p>` : ''}
           <p class="small" style="margin:14px 0 0">${finished
             ? `<span class="pill good">🎉 You've done ${km(LEVELS[MAX])} km!</span>`
-            : `Next week: <span class="pill">${km(LEVELS[w.next])} km</span>`}</p>
+            : w.race ? '' : `Next week: <span class="pill">${raceInfo() && addDays(w.wk,7) === raceInfo().raceWk ? '🏁 Race · ' : ''}${km(w.nextTarget)} km</span>`}</p>
         </div>` : ''}
     </div>
 
@@ -449,6 +494,11 @@ function renderWeek(){
   document.getElementById('saveRun').onclick = saveRun;
 }
 
+function raceBanner(w){
+  const R = raceInfo(); if (!R || today() > R.date) return '';
+  const days = Math.round((parse(R.date) - parse(today())) / 864e5);
+  return `<div class="banner" style="background:var(--accent-soft)">🏁 <b>${km(R.km)} km race</b> · ${fmtDay(R.date)} · ${days === 0 ? '<b>today!</b>' : `${days} day${days===1?'':'s'} to go`}</div>`;
+}
 function feelButtons(sel){
   const opts = [['easy','😀','Easy'],['ok','🙂','OK'],['hard','😮‍💨','Hard']];
   return `<div class="feel">${opts.map(([k,e,t]) =>
@@ -562,7 +612,7 @@ function showFeelSheet(w){
       if (walked && felt){
         sheet.innerHTML = '';
         const nw = compute().find(x => x.wk === w.wk);
-        toast((nw.nonStopPB ? `🎉 ${km(nw.best)} km non-stop! ` : '') + (nw.level === MAX ? `${km(LEVELS[MAX])} km! Brilliant 🎉` : `Next week: ${km(LEVELS[nw.next])} km`));
+        toast((nw.nonStopPB ? `🎉 ${km(nw.best)} km non-stop! ` : '') + (nw.race ? '🏁 Race done — legend!' : nw.level === MAX ? `${km(LEVELS[MAX])} km! Brilliant 🎉` : `Next week: ${km(nw.nextTarget)} km`));
         render();
       } else draw();
     }, sheet);
@@ -920,7 +970,7 @@ function renderProgress(){
 
   // --- Goal card ---
   let dateLine = '';
-  if (G.date && !finished){
+  if (G.date && !finished && !raceInfo()){
     const spare = Math.floor((parse(G.date) - parse(targetDate)) / (7*864e5));
     dateLine = spare >= 0
       ? `<span class="pill good">On track · ${spare} week${spare===1?'':'s'} spare</span>`
@@ -936,7 +986,29 @@ function renderProgress(){
         <div class="small" style="margin-top:6px">${whenText(p, weeksToDistance(weeks, G.km), w.wk)}</div>
       </div>`;
   }
-  const goalHtml = `
+  const R = raceInfo();
+  let raceHtml = '';
+  if (R && today() <= R.date){
+    const plan = racePlan(weeks, R);
+    const peak = plan.find(p => p.peak);
+    const peakKm = peak ? peak.target : null, aim = LEVELS[R.peakLvl];
+    const days = Math.round((parse(R.date) - parse(today())) / 864e5);
+    raceHtml = `
+    <div class="card">
+      <div class="label">🏁 Race day</div>
+      <div class="big" style="font-size:30px">${km(R.km)} km · ${days} days</div>
+      <div class="muted small">${fmtLong(R.date)}</div>
+      <div class="small" style="margin-top:10px">${peakKm === null ? '' : peakKm >= aim
+        ? `<span class="pill good">On track ✓</span> Longest run before the race: ${km(peakKm)} km`
+        : `<span class="pill">Behind</span> Longest run before the race would be ${km(peakKm)} km (aim ${km(aim)}). A run every week counts most — walk breaks on race day will cover the gap.`}</div>
+      <div style="margin-top:12px">${plan.map(p => `
+        <div class="hist" style="display:flex;justify-content:space-between">
+          <span>${fmtShort(p.wk)}${p.race ? ' · 🏁 Race' : p.taper ? ' · Taper' : p.peak ? ' · Longest run' : ''}</span>
+          <b>${km(p.target)} km ${p.done ? '✓' : ''}</b></div>`).join('')}</div>
+      <div class="muted small" style="margin-top:8px">Plan if every week goes OK. It updates as he logs runs.</div>
+    </div>`;
+  }
+  const goalHtml = raceHtml ? raceHtml + (timeHtml ? `<div class="card"><div class="label">Time goal</div>${timeHtml}</div>` : '') : `
     <div class="card">
       <div class="label">Your goal</div>
       <div class="big" style="font-size:30px">${GK} km${G.secs ? ` in under ${fmtTime(G.secs)}` : ''}</div>
@@ -975,8 +1047,9 @@ function renderProgress(){
 
     <div class="card">
       <div class="label">Road to ${GK} km</div>
-      <div class="big">${finished ? 'Done! 🎉' : `${weeksLeft} week${weeksLeft===1?'':'s'}`}</div>
-      <div class="muted small">${finished ? `You've run ${GK} km` : `to ${GK} km if each week goes OK · around ${fmtShort(targetDate)}`}</div>
+      ${raceHtml ? `<div class="big">This week: ${km(w.target)} km</div>
+      <div class="muted small">Building to race day — see the plan below</div>` : `<div class="big">${finished ? 'Done! 🎉' : `${weeksLeft} week${weeksLeft===1?'':'s'}`}</div>
+      <div class="muted small">${finished ? `You've run ${GK} km` : `to ${GK} km if each week goes OK · around ${fmtShort(targetDate)}`}</div>`}
       <div class="bar"><div style="width:${Math.min(100,Math.max(3,pct))}%"></div></div>
       <div class="ladder"><span>2 km</span><span>This week: ${km(w.target)} km</span><span>${GK} km</span></div>
     </div>
